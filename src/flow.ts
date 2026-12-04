@@ -58,7 +58,14 @@ export async function getFlowState(detailed = false): Promise<FlowState> {
   else if (detailed) {
     state.plan = await page.getByRole("button", { name: "Account details" }).innerText().then((x) => x.trim().split("\n")[0], () => undefined);
     state.credits_remaining = await readCredits(page).catch(() => undefined);
-    state.composer = await settingsTrigger(page).innerText().then((x) => x.replace(/\s+/g, " ").trim(), () => undefined);
+    // The trigger is `hidden` while Flow Agent is on or docked in its side panel; say so instead of waiting 30 s.
+    state.composer =
+      (await settingsTrigger(page).innerText({ timeout: 2000 }).then((x) => x.replace(/\s+/g, " ").trim(), () => undefined)) ??
+      ((await page.locator("flow-agent-panel").isVisible().catch(() => false))
+        ? "Flow Agent side panel open (closed automatically before a job)"
+        : (await agentPressed(page))
+          ? "Flow Agent on (switched off automatically before a job)"
+          : undefined);
   }
   return state;
 }
@@ -92,6 +99,23 @@ async function clearBackdrops(page: Page): Promise<void> {
 
 // The agent's switch was renamed "Agent" -> "Flow Agent" (seen 2026-11-21); either name, and nothing else, is it.
 const agentToggle = (page: Page) => page.getByRole("button", { name: /^(Flow )?Agent$/ });
+
+// "Use side panel" (seen 2026-12-04 on a second account, sticky per account) docks the agent in `flow-agent-panel`
+// (Open session history, Agent settings, Close). While docked there is no Flow Agent switch and the Settings trigger is
+// `hidden`, so every lookup waited 30 s. Close brings the bottom bar back with the switch; the agent stays on.
+async function closeAgentSidePanel(page: Page): Promise<void> {
+  const close = page.locator("flow-agent-panel").getByRole("button", { name: "Close", exact: true });
+  if (!(await close.isVisible().catch(() => false))) return;
+  await close.click({ timeout: 5000 }).catch(() => {});
+  await pause(page, 1200);
+}
+
+// undefined = Flow shows no switch at all (some accounts get a composer without one).
+async function agentPressed(page: Page): Promise<boolean | undefined> {
+  const agent = agentToggle(page);
+  if (!(await agent.isVisible().catch(() => false))) return undefined;
+  return (await agent.getAttribute("aria-pressed", { timeout: 3000 }).catch(() => null)) === "true";
+}
 
 // The agent's own image model, set to the newest Nano Banana like single images. Best effort: a batch never fails over it.
 // Since 2026-11-21 it is a radio group "Model" inside the "Image defaults" sub-panel (radios "🍌 Nano Banana 2.1" ...).
@@ -365,7 +389,11 @@ async function openSettings(page: Page): Promise<void> {
   const probe = page.getByRole("radio", { name: "Image", exact: true });
   for (let attempt = 0; attempt < 3; attempt++) {
     if (await probe.isVisible().catch(() => false)) return;
-    await settingsTrigger(page).click();
+    await settingsTrigger(page)
+      .click({ timeout: 5000 })
+      .catch(() => {
+        throw new Error("Flow's Settings trigger is hidden on this page (Flow Agent still on?), so model, length and aspect cannot be set.");
+      });
     await probe.waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
   }
   if (!(await probe.isVisible().catch(() => false))) throw new Error("Could not open Flow's generation settings popover.");
@@ -1163,6 +1191,7 @@ export async function ensureProjectGrid(page: Page): Promise<void> {
     await pause(page, 2500);
   }
   await showAllMedia(page, true);
+  await closeAgentSidePanel(page);
   await pause(page, 800);
   await scrollToTop(page);
 }
@@ -1173,8 +1202,7 @@ export async function runGeneration(job: Job): Promise<string[]> {
   const s = job.params;
 
   await ensureProjectGrid(page);
-  const agent = agentToggle(page);
-  if ((await agent.getAttribute("aria-pressed")) === "true") await agent.click();
+  await setAgentMode(page, false);
   const clear = page.getByRole("button", { name: "Clear prompt" });
   if (await clear.isVisible().catch(() => false)) await clear.click();
 
@@ -1739,14 +1767,23 @@ export async function setAgentMode(page: Page, on: boolean): Promise<void> {
   for (let attempt = 0; attempt < 3; attempt++) {
     await clearBackdrops(page);
     await closeAgentSettings(page);
-    if (((await agent.getAttribute("aria-pressed").catch(() => null)) === "true") === on) return;
+    await closeAgentSidePanel(page);
+    const pressed = await agentPressed(page);
+    if (pressed === on) return;
+    // No switch anywhere: a composer that only generates directly is already "off"; it can never be turned on.
+    if (pressed === undefined) {
+      if (!on && (await settingsTrigger(page).isVisible().catch(() => false))) return;
+      if (attempt === 2) throw new Error(`Flow shows no Flow Agent switch on this page, so Agent mode cannot be switched ${on ? "on" : "off"}.`);
+      await pause(page, 1500);
+      continue;
+    }
     await agent.click({ timeout: 8000 }).catch((err: Error) => {
       const lines = err.message.split("\n").map((l) => l.trim());
       why = (lines.find((l) => /intercepts pointer events|not visible|not enabled|detached|not stable/.test(l)) ?? lines[0]).slice(0, 200);
     });
     await pause(page, 1500);
   }
-  if (((await agent.getAttribute("aria-pressed").catch(() => null)) === "true") !== on) {
+  if ((await agentPressed(page)) !== on) {
     throw new Error(`Could not switch Agent mode ${on ? "on" : "off"}${why ? ` (${why})` : "; the click landed but the toggle did not change"}.`);
   }
 }
@@ -1791,6 +1828,7 @@ export async function closeAgentSession(page: Page): Promise<void> {
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await pause(page, 1000);
   }
+  await closeAgentSidePanel(page);
   const clear = page.getByRole("button", { name: "Clear prompt" });
   if (await clear.isVisible().catch(() => false)) await clear.click();
   else {
