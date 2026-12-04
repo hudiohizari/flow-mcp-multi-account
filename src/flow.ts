@@ -413,6 +413,23 @@ async function pickRadio(page: Page, name: string | RegExp): Promise<void> {
   }
 }
 
+// Image aspect moved into its own menu (seen 2026-12-04): button "Aspect ratio: 16:9" -> menuitemradio "1:1 Profile",
+// "16:9 Widescreen" ... Video still has 16:9 / 9:16 radios. One Escape closes only this menu, never the popover.
+async function pickAspect(page: Page, ratio: string): Promise<void> {
+  const button = page.getByRole("button", { name: /^Aspect ratio:/ });
+  if (!(await button.isVisible().catch(() => false))) return pickRadio(page, ratio);
+  if ((await button.getAttribute("aria-label"))?.endsWith(` ${ratio}`)) return;
+  await button.click({ timeout: 5000 });
+  const item = page.getByRole("menuitemradio", { name: new RegExp(`^${ratio}(\\s|$)`) }).first();
+  if (!(await item.waitFor({ state: "visible", timeout: 3000 }).then(() => true, () => false))) {
+    await page.keyboard.press("Escape");
+    throw new Error(`Flow has no "${ratio}" aspect ratio for the current mode/model.`);
+  }
+  await item.click();
+  await pause(page, 500);
+  if (await item.isVisible().catch(() => false)) await page.keyboard.press("Escape");
+}
+
 // Image jobs use the newest Nano Banana unless another model is named (the user's call, 2026-10-13: "should always
 // default to latest"). The menu then held Nano Banana Pro, 2 Lite and 2.1 - the plain "Nano Banana 2" was gone, and
 // asking for it by name picked whichever came first. The newest is the highest version number that is not a Lite model,
@@ -494,7 +511,7 @@ async function applySettings(page: Page, job: Job): Promise<number> {
   await openSettings(page);
   await pickRadio(page, s.type === "image" ? "Image" : "Video");
   if (s.type === "video") await pickRadio(page, framesMode ? "Frames" : "Ingredients");
-  if (s.aspect_ratio) await pickRadio(page, s.aspect_ratio);
+  if (s.aspect_ratio) await pickAspect(page, s.aspect_ratio);
   const model = s.type === "image" && LEGACY_IMAGE_MODEL.test(s.model ?? "") ? LATEST_IMAGE_MODEL : s.model;
   if (model) await pickModel(page, model);
   if (s.type === "video" && s.resolution) await pickRadio(page, new RegExp(`^${s.resolution}`));
