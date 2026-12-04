@@ -742,3 +742,15 @@ The preview tool could not read the project while it lived in ~/Desktop; check t
   scene), tile menu and the Download submenu (1K/2K; 4K disabled). The left menu of a project with no videos or
   uploads shows no Videos/Uploads entries, plus a new `Create tool`. Checked with a test MCP: lengths quoted 21
   (Omni 1.2 7 s 720p), 14 (12 s 360p) and 10 (Omni 1.1 6 s) with max_credits 0, and a free image made end to end; then a 5-image agent batch (5 of 5 from the agent, in order, agent off and confirm back on Always afterwards, 0 credits) and one paid Omni 1.2 Flash clip, 3 s at 360p for 3 credits (the user's OK): 360x640, 3.0 s with sound, clean at 8 frames a second.
+- AGENT SIDE PANEL + ASPECT MENU (mapped live 2026-12-04 on the Backup account, build boq_labs-ai-sandbox-frontend_20261203.00_p0;
+  Primary's composer read normally the same day, its aspect control not checked). (1) "Use side panel" docks the agent in `flow-agent-panel` (Open session history, Agent
+  settings, `Close` = right_panel_close) and is SAVED: a fresh page load reopens it. While docked there is NO Flow Agent switch
+  and `Settings trigger` carries `hidden`, so getByRole finds nothing and every lookup waited 30 s ("waiting for
+  getByRole('button', { name: /^(Flow )?Agent$/ })", flow_status with no composer). The panel's Close brings back the bottom
+  bar with `Flow Agent` (still pressed) and `Use side panel`; switching the agent off un-hides the trigger. ensureProjectGrid,
+  setAgentMode and closeAgentSession close the panel (closeAgentSidePanel); setAgentMode reads the switch with isVisible
+  first and treats "no switch + visible trigger" as already off (upstream #43's variant). Upstream GTAI-1/flow-mcp had no fix
+  (issues #24, #43 open). (2) Image aspect is no longer radios: button `Aspect ratio: 16:9` (aria-haspopup menu) opens a menu
+  of menuitemradio "8:1 Wide banner", "21:9 Cinematic", "16:9 Widescreen", "4:3 TV", "9:16 Stories", "3:4 Portrait",
+  "1:1 Profile" ... (14 in all); one Escape closes only that menu. Video keeps 16:9 / 9:16 radios. pickAspect handles both.
+  Image mode also shows "Thinking level" Low/Medium/High (High by default).
