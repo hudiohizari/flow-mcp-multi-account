@@ -754,3 +754,12 @@ The preview tool could not read the project while it lived in ~/Desktop; check t
   of menuitemradio "8:1 Wide banner", "21:9 Cinematic", "16:9 Widescreen", "4:3 TV", "9:16 Stories", "3:4 Portrait",
   "1:1 Profile" ... (14 in all); one Escape closes only that menu. Video keeps 16:9 / 9:16 radios. pickAspect handles both.
   Image mode also shows "Thinking level" Low/Medium/High (High by default).
+- COOKIE BAR BLOCKED EVERY GENERATION (2026-12-05, Primary: "Settings trigger is hidden ... Flow Agent still on?" on
+  every clip while the agent was off). Google's `.glue-cookie-notification-bar` ("Agree" / "No thanks") lies across the
+  bottom 80 px of the page, over the composer, and intercepted the click on `Settings trigger`. The old error was a
+  guess written for ANY failed click; openSettings now quotes Playwright's reason and retries. The user's standing call:
+  the MCP presses "No thanks" (declineCookieBar, run from dismissOverlays and openSettings), never "Agree". Verified:
+  a free image, then the failing video from img_087.png quoted 10 credits and stopped at max_credits 0.
+- OWNER SHUTDOWN CLOSED CHROME: LocalCore.close() sent Browser.close, so every SIGTERM to an owner (Antigravity
+  restarting its MCP, a test MCP exiting) killed the Flow Chrome mid-job and the next owner relaunched it. close() now
+  leaves Chrome alone. Checked: a test MCP on 8799 exited and Chrome kept its pid.
