@@ -87,7 +87,7 @@ test("LocalCore default constructor wiring, cast/characters/outputs/new_project,
     assert.equal(getActiveAccountPaths().castDir, join(root, "def-out", "_cast"));
     await bareCore.close();
 
-    // LocalCore with failing chrome.closeChrome swallows close error cleanly
+    // LocalCore.close never touches Chrome, even when the CDP probe throws
     const failCloseCfg = getConfig({ FLOW_MCP_HOME: join(root, "fc-home"), FLOW_MCP_OUTPUT: join(root, "fc-out"), FLOW_MCP_CDP_PORT: "9460" });
     const failCm = new ChromeManager({
       getConfig: () => failCloseCfg,

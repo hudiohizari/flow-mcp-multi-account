@@ -154,9 +154,10 @@ export class LocalCore implements Core {
     return this.accountService.getActiveCastDir();
   }
 
+  // Leaves the Flow Chrome running: a restarting MCP host (Antigravity, Claude) sends SIGTERM to the owner, and closing
+  // Chrome then killed whatever Flow was generating and made the next owner relaunch it (seen 2026-12-05).
   async close(): Promise<void> {
     this.failover.requestAbort();
-    await this.chrome.closeChromeSerialized().catch(() => {});
     this.failover.revertPendingIfNeeded();
   }
 
