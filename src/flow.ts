@@ -84,6 +84,17 @@ async function dismissOverlays(page: Page): Promise<void> {
   const closePanel = page.getByRole("button", { name: "Close account panel" });
   if (await closePanel.isVisible().catch(() => false)) await closePanel.click({ timeout: 5000 }).catch(() => {});
   await clearBackdrops(page);
+  await declineCookieBar(page);
+}
+
+// Google's cookie bar (`.glue-cookie-notification-bar`, "Agree" / "No thanks", seen 2026-12-05) sits across the bottom
+// of the page over the composer and swallowed every click on the Settings trigger. The user's standing call: always
+// press "No thanks", never "Agree". Google remembers the answer per profile.
+async function declineCookieBar(page: Page): Promise<void> {
+  const no = page.locator(".glue-cookie-notification-bar").getByRole("button", { name: "No thanks", exact: true });
+  if (!(await no.isVisible().catch(() => false))) return;
+  await no.click({ timeout: 4000 }).catch(() => {});
+  await pause(page, 600);
 }
 
 // Some of Flow's menus ignore Escape (the agent's model menu did, 2026-10-13), and the invisible backdrop behind an
@@ -389,11 +400,16 @@ async function openSettings(page: Page): Promise<void> {
   const probe = page.getByRole("radio", { name: "Image", exact: true });
   for (let attempt = 0; attempt < 3; attempt++) {
     if (await probe.isVisible().catch(() => false)) return;
+    await declineCookieBar(page);
+    await clearBackdrops(page);
+    let why = "";
     await settingsTrigger(page)
       .click({ timeout: 5000 })
-      .catch(() => {
-        throw new Error("Flow's Settings trigger is hidden on this page (Flow Agent still on?), so model, length and aspect cannot be set.");
+      .catch((err: Error) => {
+        const lines = err.message.split("\n").map((l) => l.trim());
+        why = (lines.find((l) => /intercepts pointer events|not visible|not enabled|detached|not stable|resolved to 0/.test(l)) ?? lines[0]).slice(0, 240);
       });
+    if (why && attempt === 2) throw new Error(`Could not click Flow's Settings trigger, so model, length and aspect cannot be set (${why}).`);
     await probe.waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
   }
   if (!(await probe.isVisible().catch(() => false))) throw new Error("Could not open Flow's generation settings popover.");
