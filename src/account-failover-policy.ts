@@ -63,7 +63,7 @@ const HOST_WIDE_CODES: ReadonlySet<ErrorCode> = new Set([
 ]);
 
 export function isJobPortable(params: SceneParams): boolean {
-  if (params.edit_asset || params.continue_from) return false;
+  if (params.edit_asset || params.extend_asset || params.continue_from) return false;
   if (params.agent_ref_assets?.length) return false;
   if (params.first_frame?.startsWith("asset:")) return false;
   if (params.last_frame?.startsWith("asset:")) return false;
