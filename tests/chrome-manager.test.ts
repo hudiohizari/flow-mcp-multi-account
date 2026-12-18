@@ -179,9 +179,8 @@ test("chrome-process URL helpers, process parser, probe, SingletonLock, and ensu
     const prof = join(root, "prof");
     mkdirSync(prof, { recursive: true });
     inspectSingletonLock(prof, "myhost.local", () => false);
-    const notDir = join(root, "regfile");
-    writeFileSync(notDir, "x");
-    assert.throws(() => inspectSingletonLock(notDir, "myhost", () => false));
+    // A lstat error other than ENOENT is passed on. A NUL byte fails on every OS (ENOTDIR is POSIX only).
+    assert.throws(() => inspectSingletonLock(join(root, "bad\0dir"), "myhost", () => false), /null bytes/);
 
     const lock = join(prof, "SingletonLock");
     writeFileSync(lock, "regular");

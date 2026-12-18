@@ -62,9 +62,8 @@ test("account paths resolve default vs secondary and enforce atomic writes and s
     assert.equal(trashCalled, false);
     assert.equal(existsSync(victimDir), true);
 
-    const regFile = join(root, "not-a-dir");
-    writeFileSync(regFile, "x");
-    assert.throws(() => trashAccountDir(regFile, "sub"));
+    // A lstat error other than ENOENT is passed on; a NUL byte fails on every OS (ENOTDIR is POSIX only).
+    assert.throws(() => trashAccountDir(join(root, "bad\0dir"), "sub"), /null bytes/);
 
     const realAcc = join(cfg.accountsDir, "acc-1");
     mkdirSync(join(realAcc, "chrome-profile"), { recursive: true });
