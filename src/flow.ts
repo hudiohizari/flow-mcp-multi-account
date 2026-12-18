@@ -1250,16 +1250,27 @@ export async function downloadCollection(name: string, dir: string): Promise<str
 // Flow titles clips itself and happily reuses a title: two takes of the same scene both came back as "Woman climbing
 // granite wall", which makes a clip impossible to identify by name and cost real time tonight. Renaming each finished
 // tile to our own scene name fixes it at the source - the user's suggestion, and the right one.
-async function renameTile(page: Page, tile: Locator, title: string): Promise<boolean> {
+// Returns undefined when the tile now carries `title`, otherwise why it does not, for the job's note.
+async function renameTile(page: Page, tile: Locator, title: string): Promise<string | undefined> {
   try {
-    await hoverTile(page, tile);
+    // isVisible() answers at once whatever timeout it is given, and a tile that has only just finished is still being
+    // re-mounted by the grid, so its toolbar can take a moment. Wait for the button, and move the pointer again once.
     const more = tile.getByRole("button", { name: "More options" });
-    if (!(await more.isVisible({ timeout: 3000 }).catch(() => false))) return false;
+    const shows = () => more.waitFor({ state: "visible", timeout: 3000 }).then(() => true, () => false);
+    await hoverTile(page, tile);
+    if (!(await shows())) {
+      await page.mouse.move(0, 0);
+      await hoverTile(page, tile);
+    }
+    // Some just-finished tiles never show their hover bar (2026-12-18, about 1 image in 3; a right-click opened no Flow
+    // menu either). Best effort: the download still works, and the note says the title was kept.
+    if (!(await shows())) return "its More options button never showed";
     await more.click();
     const rename = page.getByRole("menuitem", { name: "Rename", exact: true });
-    if (!(await rename.isVisible({ timeout: 4000 }).catch(() => false))) {
+    if (!(await rename.waitFor({ state: "visible", timeout: 4000 }).then(() => true, () => false))) {
+      const offered = (await page.getByRole("menuitem").allInnerTexts().catch(() => [])).map((t) => t.replace(/\s+/g, " ").trim());
       await page.keyboard.press("Escape");
-      return false;
+      return `its menu had no Rename (${offered.join(", ") || "empty"})`;
     }
     await rename.click();
     await pause(page, 1200);
@@ -1267,10 +1278,11 @@ async function renameTile(page: Page, tile: Locator, title: string): Promise<boo
     await page.keyboard.type(title, { delay: 8 });
     await page.keyboard.press("Enter");
     await pause(page, 1500);
-    return true;
-  } catch {
+    const named = page.locator(`flow-grid-tile-container[aria-label="${title.replace(/"/g, '\\"')}"]`);
+    return (await named.count()) ? undefined : "Flow kept its own title after Rename";
+  } catch (err) {
     await page.keyboard.press("Escape").catch(() => {});
-    return false;
+    return String((err as Error).message ?? err).split("\n")[0].slice(0, 160);
   }
 }
 
@@ -1495,8 +1507,14 @@ export async function runGeneration(job: Job): Promise<string[]> {
     // neither can be found by name afterwards. Renaming each finished tile to the scene's own file stem makes every
     // later lookup - download, continue, assemble - unambiguous. Best effort: a failed rename must not lose the clip.
     const newTitle = `${basename(s.output_dir)}-${label}`;
-    const renamed = await renameTile(page, mediaTile(page, id), newTitle).catch(() => false);
-    if (renamed) job.note = [job.note, `renamed in Flow to ${newTitle}`].filter(Boolean).join(" · ");
+    // A tile that has only just finished is still being re-mounted by the grid and its toolbar never opens (the same
+    // settle downloadMedia does); renamed straight away, every tile kept Flow's own title (2026-12-18).
+    await scrollToTop(page);
+    await pause(page, 2500);
+    await mediaTile(page, id).waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
+    const notRenamed = await renameTile(page, mediaTile(page, id), newTitle);
+    const renamed = !notRenamed;
+    job.note = [job.note, renamed ? `renamed in Flow to ${newTitle}` : `not renamed in Flow (${notRenamed})`].filter(Boolean).join(" · ");
     await pause(page, 800);
     const stem = join(s.output_dir, label);
     // A video at rest has no media id, so it is tracked by its title - which the rename just changed. Looking for the
