@@ -124,10 +124,12 @@ test("chrome-process URL helpers, process parser, probe, SingletonLock, and ensu
     assert.equal(isSignInUrl("not-a-url", cfg), false);
     assert.equal(isSignInUrl("https://example.com/", cfg), false);
 
-    assert.equal(chromeExecutable({ ...cfg, chromeBin: root }, (p) => p === root), root);
+    // Both sides of the LOCALAPPDATA candidate, whatever the runner has set (Windows always has it).
     const prevLocalAppData = process.env.LOCALAPPDATA;
-    process.env.LOCALAPPDATA = "C:\\Users\\demo\\AppData\\Local";
+    delete process.env.LOCALAPPDATA;
     try {
+      assert.equal(chromeExecutable({ ...cfg, chromeBin: root }, (p) => p === root), root);
+      process.env.LOCALAPPDATA = "C:\\Users\\demo\\AppData\\Local";
       assert.throws(() => chromeExecutable(cfg, () => false), /Google Chrome could not be found/);
     } finally {
       if (prevLocalAppData === undefined) delete process.env.LOCALAPPDATA;
