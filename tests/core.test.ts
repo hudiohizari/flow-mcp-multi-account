@@ -164,6 +164,10 @@ test("LocalCore default constructor wiring, cast/characters/outputs/new_project,
         calls.push(`edit:${j.params.edit_asset}`);
         return [join(j.params.output_dir, `${j.params.file_stem}.mp4`)];
       },
+      runExtend: async (j) => {
+        calls.push(`extend:${j.params.extend_asset}:${j.params.duration}`);
+        return [join(j.params.output_dir, `${j.params.file_stem}.mp4`)];
+      },
       assemble: async (o) => ({ output: join(o.dir, `${o.output_name}.mp4`), clips: o.clips, duration: 5, held_last_frame: 0 }),
       voiceTrack: async (lines, out) => ({ file: out, lines: lines.map(() => ({ at: 0, seconds: 1, speed: 1 })), warnings: [] }),
       saveGeminiKey: async (key) => ({ saved: true, ending: key.slice(-4) }),
@@ -172,6 +176,7 @@ test("LocalCore default constructor wiring, cast/characters/outputs/new_project,
       speakWithKokoro: async (_t, _v, target) => ({ output: target, duration: 2 }),
       speakWithGemini: async (_t, voice, target) => {
         if (voice === "QuotaErr") throw new Error("429 RESOURCE_EXHAUSTED");
+        if (voice === "MinuteErr") throw new Error("Gemini TTS refused this take (429, per-minute limit): slow down");
         if (voice === "FatalErr") throw new Error("invalid key");
         return { output: target, duration: 2 };
       },
@@ -254,6 +259,29 @@ test("LocalCore default constructor wiring, cast/characters/outputs/new_project,
       () => core.generate({ project: "MyFilm", scenes: [{ prompt: "a", type: "image", max_credits: 5, technique: "bad-tech" }] }),
       /Unknown technique/,
     );
+    await assert.rejects(
+      () => core.generate({ project: "MyFilm", scenes: [{ prompt: "a", type: "video", aspect_ratio: "21:9" }] }),
+      /video comes only in 16:9 or 9:16/,
+    );
+    await assert.rejects(
+      () => core.generate({ project: "MyFilm", scenes: [{ prompt: "a", type: "image", aspect_ratio: "4:5", model: "Nano Banana Pro" }] }),
+      /4:5 images come only from Nano Banana 3/,
+    );
+    // Classic shapes on Pro, new shapes on the default model, and a video 9:16 all pass validation.
+    const shapeJobs = (await core.generate({
+      project: "Shapes",
+      max_credits: 0,
+      scenes: [
+        { prompt: "a", type: "image", aspect_ratio: "1:1", model: "Nano Banana Pro" },
+        { prompt: "b", type: "image", aspect_ratio: "21:9" },
+        { prompt: "c", type: "image", aspect_ratio: "4:5", model: "Nano Banana 2.1" },
+        { prompt: "d", type: "video", aspect_ratio: "9:16", max_credits: 7 },
+      ],
+    })) as { jobs: { id: string }[] };
+    const capOf = (id: string) => core["queue"].get(id)!.params.max_credits;
+    assert.deepEqual(shapeJobs.jobs.map((j) => capOf(j.id)), [0, 0, 0, 7]);
+    const defaultCap = (await core.generate({ project: "Shapes", scenes: [{ prompt: "e", type: "image" }] })) as { jobs: { id: string }[] };
+    assert.equal(capOf(defaultCap.jobs[0].id), 25);
 
     const filmDir = join(cfg.outputRoot, "MyFilm");
     writeFileSync(join(filmDir, "notes.txt"), "ignore");
@@ -400,7 +428,16 @@ test("LocalCore default constructor wiring, cast/characters/outputs/new_project,
     });
     await core.agent({ project: "BrandNewProj2", scenes: ["s1"] });
     await core.edit({ project: "MyFilm", asset: "Clip1", prompt: "brighter" });
+    const ext = (await core.extend({ project: "MyFilm", asset: "Clip1", prompt: "she walks on", seconds: 5, max_credits: 15 })) as { jobs: { id: string }[] };
+    const extJob = core["queue"].get(ext.jobs[0].id)!;
+    assert.equal(extJob.params.file_stem, "extend-01");
+    assert.equal(extJob.params.max_credits, 15);
+    assert.match(extJob.params.prompt, /^NO SUBTITLES.*Continue the scene seamlessly for 5 seconds.*she walks on\. Keep the same characters/);
+    // A prompt that already says "continue" and "keep the same look" is not padded again.
+    const own = (await core.extend({ project: "MyFilm", asset: "Clip1", prompt: "Continue as she turns. Keep the same look", seconds: 3, max_credits: 3 })) as { jobs: { id: string }[] };
+    assert.match(core["queue"].get(own.jobs[0].id)!.params.prompt, /ON SCREEN\. Continue as she turns\. Keep the same look\. NO TEXT/);
     await core.wait({ timeout_seconds: 5 });
+    assert.ok(calls.includes("extend:Clip1:5"));
     await assert.rejects(
       () => core.continue_shot({ project: "MyFilm", from_asset: "Hero Shot", prompt: "next" }),
       /already holds a recent clip/,
@@ -461,7 +498,10 @@ test("LocalCore default constructor wiring, cast/characters/outputs/new_project,
     assert.equal((await core.narrate({ project: "NarProj", text: "Hi", engine: "kokoro" })).engine, "kokoro");
     assert.equal((await core.narrate({ project: "NarProj", text: "Hi", engine: "kokoro", voice: "af_bella" })).voice, "af_bella");
     assert.equal((await core.narrate({ project: "NarProj", text: "Hi", engine: "gemini" })).voice, "Charon");
-    assert.equal((await core.narrate({ project: "NarProj", text: "Hi", engine: "gemini", voice: "QuotaErr" })).fell_back_from, "gemini");
+    const daily = await core.narrate({ project: "NarProj", text: "Hi", engine: "gemini", voice: "QuotaErr" });
+    assert.equal(daily.fell_back_from, "gemini");
+    assert.match(daily.note, /daily limit is used up/);
+    assert.match((await core.narrate({ project: "NarProj", text: "Hi", engine: "gemini", voice: "MinuteErr" })).note, /per-minute limit\) after waiting/);
     await assert.rejects(() => core.narrate({ project: "NarProj", text: "Hi", engine: "gemini", voice: "FatalErr" }), /invalid key/);
 
     assert.equal((await core.transcribe({ video: "v.mp4", words: false })).word_count, 1);

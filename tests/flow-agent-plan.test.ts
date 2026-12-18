@@ -92,6 +92,24 @@ test("flow-agent-plan handles chunk planning, scene matching, resume tracking, f
   assert.match(scriptRetryRef, /Scene 5 \(use references: Hero\)/);
   assert.match(scriptRetryRef, /Scene 6 \(no reference\)/);
   assert.match(scriptRetryRef, /Scene 7:/);
+  assert.match(scriptRetryRef, /Whenever a scene shows Hero, Villa, keep it exactly/);
+  assert.doesNotMatch(scriptRetryRef, /is a place/);
+
+  // Reference kinds: a place keeps its setting, an object is labelled, likeness wording only for non-places.
+  const kindParams: SceneParams = {
+    ...refParams,
+    agent_refs: [
+      { image: "/tmp/cave.png", name: "Cave", kind: "place" },
+      { image: "/tmp/cup.png", name: "Cup", kind: "object" },
+    ],
+  };
+  const kinds = buildAgentScript(kindParams, [0], false);
+  assert.match(kinds, /fm-1-hero\.png is Cave \(a place\); image 2 is Cup \(an object\)/);
+  assert.match(kinds, /Whenever a scene shows Cup, keep it exactly/);
+  assert.match(kinds, /Cave is a place: in every scene set there, keep the same layout/);
+  const twoPlaces = buildAgentScript({ ...refParams, agent_refs: [{ image: "/a", name: "A", kind: "place" }, { image: "/b", name: "B", kind: "place" }] }, [0], false);
+  assert.match(twoPlaces, /A, B are places/);
+  assert.doesNotMatch(twoPlaces, /Whenever a scene shows/);
 
   // Fallback refs (with uploaded asset, without uploaded asset, empty scene uses, no refs)
   assert.equal(buildAgentFallbackRefs(baseParams, 0), undefined);

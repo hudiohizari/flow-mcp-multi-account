@@ -510,3 +510,81 @@ test("ChromeManager trackedPid verify fallback and defaultDeps real spawn/kill s
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("ChromeManager reconnects through /json/new when Chrome has no tabs, and FLOW_MCP_TAB pins a tab", async () => {
+  const root = mkdtempSync(join(tmpdir(), "flow-cm-tabs-"));
+  const prevTab = process.env.FLOW_MCP_TAB;
+  try {
+    const cfg = getConfig({ FLOW_MCP_HOME: join(root, "home"), FLOW_MCP_CDP_PORT: "9447" });
+    const prof = join(root, "prof");
+    mkdirSync(prof, { recursive: true });
+    const pageA = makePage({ url: "https://flow.google.com/project/aaaa" }).page;
+    const pageB = makePage({ url: "https://flow.google.com/project/bbbb" }).page;
+    const { browser } = makeBrowser([pageA, pageB]);
+    const opened: string[] = [];
+    // Call 1 is closeChrome's own probe connection inside switchProfile; call 2 is the real connect.
+    let connects = 0;
+    const base = {
+      getConfig: () => cfg,
+      cdpProbe: async () => ({ ok: true, isCdp: true }),
+      listProcesses: async () => [],
+      spawnChrome: () => 6666,
+      isPidAlive: () => true,
+      sleep: async () => undefined,
+      executable: () => "/usr/bin/chrome",
+      launchTimeoutMs: 50,
+      closeTimeoutMs: 5,
+      termTimeoutMs: 5,
+      openTab: async (url: string) => {
+        opened.push(url);
+      },
+    };
+    const cm = new ChromeManager({
+      ...base,
+      connectOverCDP: async () => {
+        if (++connects === 2) throw new Error("Protocol error: Browser context management is not supported.");
+        return browser;
+      },
+    });
+    const { page } = await cm.switchProfile(prof);
+    assert.equal(page, pageA);
+    assert.equal(opened.length, 1);
+    assert.match(opened[0], /^http:\/\/127\.0\.0\.1:9447\/json\/new\?https:\/\/flow\.google\.com\/.*hl=en/);
+
+    process.env.FLOW_MCP_TAB = "project/bbbb";
+    assert.equal((await cm.getFlowPage(prof)).page, pageB);
+    process.env.FLOW_MCP_TAB = "project/zzzz";
+    await assert.rejects(() => cm.getFlowPage(prof), /No Flow tab whose address contains "project\/zzzz" \(FLOW_MCP_TAB\)/);
+    delete process.env.FLOW_MCP_TAB;
+
+    // Any other connection error is not papered over.
+    const broken = new ChromeManager({
+      ...base,
+      connectOverCDP: async () => {
+        throw new Error("boom");
+      },
+    });
+    await assert.rejects(() => broken.switchProfile(prof), /boom/);
+
+    // Default openTab: a PUT to DevTools' endpoint, and a refused connection is swallowed.
+    const defCm = new ChromeManager({ getConfig: () => cfg });
+    assert.equal(await defCm["deps"].openTab("http://127.0.0.1:1/json/new?x"), undefined);
+    const methods: string[] = [];
+    const devtools = createServer((req, res) => {
+      methods.push(`${req.method} ${req.url}`);
+      res.end("{}");
+    });
+    await new Promise<void>((ok) => devtools.listen(0, "127.0.0.1", ok));
+    try {
+      const { port } = devtools.address() as { port: number };
+      assert.equal(await defCm["deps"].openTab(`http://127.0.0.1:${port}/json/new?y`), undefined);
+      assert.deepEqual(methods, ["PUT /json/new?y"]);
+    } finally {
+      await new Promise((ok) => devtools.close(ok));
+    }
+  } finally {
+    if (prevTab === undefined) delete process.env.FLOW_MCP_TAB;
+    else process.env.FLOW_MCP_TAB = prevTab;
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -41,6 +41,7 @@ function makeStubCore(overrides: Partial<Core> = {}): Core {
     cast: ok,
     character_edit: ok,
     edit: ok,
+    extend: ok,
     trash: ok,
     discard: ok,
     set_key: ok,
@@ -237,6 +238,7 @@ test("server serves pre-token static assets, enforces host/token/media allowlist
       await remote.cast();
       await remote.character_edit({ name: "c" });
       await remote.edit({ project: "p", asset: "a", prompt: "b", acknowledge_cost: true });
+      await remote.extend({ project: "p", asset: "a", prompt: "b" });
       await remote.trash({ name: "a" });
       await remote.discard({ path: "/tmp/x" });
       await remote.set_key({ key: "k".repeat(25) });
