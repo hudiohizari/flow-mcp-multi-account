@@ -928,3 +928,14 @@ The preview tool could not read the project while it lived in ~/Desktop; check t
 - Google TTS 429s come in two kinds: per-minute (several takes at once; Google names a PerMinute quota and a retryDelay)
   and daily. speakWithGemini waits out the per-minute one (up to 3 times) and only the daily one falls back to Kokoro;
   before, four parallel takes put two lines in the wrong voice with a note blaming the daily limit.
+- UPSTREAM MERGE (2026-12-18, GTAI-1/flow-mcp 770e001..58487db: flow_extend, agent-first layout, Nano Banana 3, 14 shapes,
+  What's new popup, no-tab reconnect, lazy Kokoro engine, CI). Ported into this fork's split modules, not kept in core.ts:
+  schemas -> schemas.ts (IMAGE_ASPECTS/CLASSIC_ASPECTS live there, flow.ts re-exports them), scene validation and the
+  call-level max_credits -> buildSceneJobs, extend routing -> runQueuedJob, agent reference `kind` -> buildAgentScript,
+  narrow-tile Reuse prompt -> flow-agent-round.ts. Upstream's closeAgentPanel and our closeAgentSidePanel were one
+  function twice; now closeAgentPanel tries the header Close, then any Close in flow-agent-panel. The protected-folder
+  hand-off (Desktop/Documents/Downloads copied to uploads/ho-*) is src/stage-files.ts, used by RemoteCore and uploadAsset.
+  Extend jobs are NOT portable across accounts (the clip lives in one account's project). runExtend and the agent-first
+  direct-command path never read the balance through the account panel: readCredits presses Escape, and Escape with no
+  menu open leaves the edit view. Two test suites now: tests/*.test.ts (100% coverage gate) and upstream's test/*.test.mjs.
+  NOT yet run live after the merge: a free image, the agent-first layout, flow_extend.
