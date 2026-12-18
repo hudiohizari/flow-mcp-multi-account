@@ -91,10 +91,21 @@ export function buildAgentScript(params: SceneParams, indexes: number[], retry: 
       return `Scene ${sceneNumberOf(params, i)}${tag}: ${scenes[i].replace(/\s*\n+\s*/g, " ").trim()}`;
     })
     .join(" ");
+  // A place reference is the opposite of a character one: its background IS what must carry over (2026-12-16, a film
+  // whose shelter, valley and fire ring had to stay the same across 45 stills).
+  const places = refs.filter((r) => r.kind === "place");
+  const likeness = refs.filter((r) => r.kind !== "place");
   const legend = refs.length
-    ? ` The ${refs.length} attached image(s) are references: ${refs.map((r, k) => `${assets[k] ?? `image ${k + 1}`} is ${r.name}`).join("; ")}. ` +
-      `Whenever a scene shows one of them, keep it exactly as it looks in its reference (face, hair, clothing, shape, colours), ` +
-      `but stage each scene as its own description says; the references are for likeness only, never copy their pose or background.`
+    ? ` The ${refs.length} attached image(s) are references: ${refs
+        .map((r, k) => `${assets[k] ?? `image ${k + 1}`} is ${r.name}${r.kind === "place" ? " (a place)" : r.kind === "object" ? " (an object)" : ""}`)
+        .join("; ")}. ` +
+      (likeness.length
+        ? `Whenever a scene shows ${likeness.map((r) => r.name).join(", ")}, keep it exactly as it looks in its reference (face, hair, clothing, shape, colours), ` +
+          `but stage each scene as its own description says; for these, never copy the reference's pose or background. `
+        : "") +
+      (places.length
+        ? `${places.map((r) => r.name).join(", ")} ${places.length > 1 ? "are places" : "is a place"}: in every scene set there, keep the same layout, landforms, rocks, props and light as the reference, seen from the angle and distance the scene describes.`
+        : "")
     : "";
   const lead = retry
     ? `${indexes.length} image(s) from the last batch failed to generate. Generate them again now, one image per scene`

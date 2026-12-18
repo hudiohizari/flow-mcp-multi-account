@@ -5,12 +5,14 @@ import {
   attachAsset,
   closeAgentSession,
   collectAndDownload,
+  composerBox,
   collectionFor,
   downloadPace,
   downloadTile,
   ensureProjectGrid,
   errorReason,
   hasInsufficientCreditsUi,
+  hoverTile,
   mediaTile,
   pause,
   readCredits,
@@ -62,7 +64,7 @@ export async function agentRound(
   }
 
   const ask = buildAgentScript(s, indexes, retry);
-  await page.locator(".ProseMirror").first().click();
+  await composerBox(page).click();
   await page.keyboard.insertText(ask);
   await pause(page, 800);
 
@@ -133,11 +135,20 @@ export async function agentRound(
     step(job, `matching image ${k + 1} of ${fresh.length} to its scene`);
     await scanGrid(page, (seen) => seen.some((x) => x.id === tile.id));
     const el = mediaTile(page, tile.id!);
-    await el.scrollIntoViewIfNeeded();
-    await el.hover();
-    await el.getByRole("button", { name: "Reuse prompt" }).click();
+    await hoverTile(page, el, 500);
+    // A narrow tile (a portrait shape on the smallest grid size) shows only More options and Animate on hover; Reuse
+    // prompt then sits in the More options menu (2026-12-16, a 4:5 batch: every match timed out after 30 s).
+    const reuse = el.getByRole("button", { name: "Reuse prompt" });
+    const more = el.getByRole("button", { name: "More options", exact: true });
+    // Wait for the hover bar itself, so a slow bar is never mistaken for a narrow tile.
+    await reuse.or(more).filter({ visible: true }).first().waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+    if (await reuse.isVisible().catch(() => false)) await reuse.click({ timeout: 8000 });
+    else {
+      await more.click({ timeout: 8000 });
+      await page.getByRole("menuitem", { name: /Reuse prompt/ }).click({ timeout: 8000 });
+    }
     await pause(page, 900);
-    prompts.push(await page.locator(".ProseMirror").first().innerText());
+    prompts.push(await composerBox(page).innerText());
   }
   await closeAgentSession(page);
 

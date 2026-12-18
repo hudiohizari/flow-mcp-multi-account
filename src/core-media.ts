@@ -17,6 +17,7 @@ import {
   rememberCharacter,
   runContinue,
   runEdit,
+  runExtend,
   runGeneration,
   trashAsset,
 } from "./flow.js";
@@ -28,7 +29,7 @@ import { KOKORO_DEFAULT_VOICE, KOKORO_MB, KOKORO_VOICES, kokoroReady, speakWithK
 import { BIN, COMPUTER, moveToBin } from "./platform.js";
 import { presenter } from "./presenter.js";
 import type { Job, JobQueue } from "./queue.js";
-import type { Args } from "./schemas.js";
+import { CLASSIC_ASPECTS, type Args } from "./schemas.js";
 import { techniqueById } from "./techniques.js";
 
 export const VOICES = [
@@ -72,6 +73,7 @@ export interface CoreMediaDeps {
   runAgentBatch: typeof runAgentBatch;
   runContinue: typeof runContinue;
   runEdit: typeof runEdit;
+  runExtend: typeof runExtend;
   runGeneration: typeof runGeneration;
   trashAsset: typeof trashAsset;
   geminiKey: typeof geminiKey;
@@ -88,7 +90,7 @@ export function defaultCoreMediaDeps(): CoreMediaDeps {
     getConfig, assemble, voiceTrack, burnCaptions, captionedName, captionSetup, previewCaptions, transcribe,
     extractFirstFrame, extractFrameAt, extractLastFrame, characterLook, createCharacter, downloadAsset,
     downloadCollection, editCharacter, forgetCharacter, listAssets, rememberCharacter, runAgentBatch,
-    runContinue, runEdit, runGeneration, trashAsset, geminiKey, saveGeminiKey, speakWithGemini,
+    runContinue, runEdit, runExtend, runGeneration, trashAsset, geminiKey, saveGeminiKey, speakWithGemini,
     kokoroReady, speakWithKokoro, presenter, moveToBin,
   };
 }
@@ -148,6 +150,7 @@ export async function runQueuedJob(
     if (job.params.continue_from) return deps.runContinue(job);
     if (job.params.agent_scenes) return deps.runAgentBatch(job, resume);
     if (job.params.edit_asset) return deps.runEdit(job);
+    if (job.params.extend_asset) return deps.runExtend(job);
     return deps.runGeneration(job);
   };
   let creditExhausted = false;
@@ -169,7 +172,7 @@ export async function runQueuedJob(
 }
 
 export function buildSceneJobs(
-  { project, scenes }: Args<"generate">,
+  { project, scenes, max_credits }: Args<"generate">,
   outputRoot: string,
   queue: JobQueue,
   owner: { id: string; label: string },
@@ -181,6 +184,16 @@ export function buildSceneJobs(
   }
   const noPrev = scenes.findIndex((s, i) => s.reference_previous && i === 0);
   if (noPrev >= 0) throw new AppError(400, ERROR_CODES.VALIDATION_ERROR, "Scene 1 has no previous scene to reference.");
+  const wideVideo = scenes.findIndex((s) => s.type !== "image" && s.aspect_ratio && s.aspect_ratio !== "16:9" && s.aspect_ratio !== "9:16");
+  if (wideVideo >= 0) {
+    throw new AppError(400, ERROR_CODES.VALIDATION_ERROR, `Scene ${wideVideo + 1}: video comes only in 16:9 or 9:16; ${scenes[wideVideo].aspect_ratio} is for images.`);
+  }
+  // Pro and 2 Lite make only the classic five shapes; asking them for another silently switched the job to 2.1.
+  const onlyNew = scenes.findIndex((s) => s.type === "image" && s.aspect_ratio && !CLASSIC_ASPECTS.includes(s.aspect_ratio) && s.model && /\bpro\b|\blite\b/i.test(s.model));
+  if (onlyNew >= 0) {
+    const { aspect_ratio, model } = scenes[onlyNew];
+    throw new AppError(400, ERROR_CODES.VALIDATION_ERROR, `Scene ${onlyNew + 1}: ${aspect_ratio} images come only from Nano Banana 3 (the default: leave model out) or 2.1. ${model} makes 16:9, 9:16, 4:3, 3:4 and 1:1.`);
+  }
   const unknown = scenes.find((s) => s.technique && !techniqueById(s.technique));
   if (unknown) throw new AppError(400, ERROR_CODES.VALIDATION_ERROR, `Unknown technique "${unknown.technique}". Call flow_techniques for valid ids.`);
 
@@ -212,6 +225,7 @@ export function buildSceneJobs(
       queue.add(
         {
           ...scene,
+          max_credits: scene.max_credits ?? max_credits ?? 25,
           prompt: `${textFirst}${scene.prompt.trim().replace(/\.?$/, ".")}${phrase ? ` ${phrase}` : ""}${lock}${inherit}${textLast}`,
           chain_from: chain_previous ? jobs[i - 1].id : undefined,
           reference_from: reference_previous ? jobs[i - 1].id : undefined,
@@ -223,6 +237,15 @@ export function buildSceneJobs(
     );
   }
   return { output_dir, jobs };
+}
+
+// Framed the way that worked in the user's own tests: "Continue the scene seamlessly for N seconds ... Keep the same
+// ... style", wrapped in the same no-subtitles clause every video gets.
+export function extendPrompt(prompt: string, seconds: number): string {
+  const body = prompt.trim().replace(/\.?$/, ".");
+  const opening = /^\s*continue\b/i.test(body) ? "" : `Continue the scene seamlessly for ${seconds} seconds, picking up exactly where the clip ends. `;
+  const keep = /\b(keep|maintain)\b[^.]*\b(same|style|look)\b/i.test(body) ? "" : " Keep the same characters, look, style, lighting and camera as the clip so far.";
+  return `NO SUBTITLES, NO CAPTIONS, NO TEXT OF ANY KIND ON SCREEN. ${opening}${body}${keep} NO TEXT ON SCREEN: never add subtitles, captions, titles, speech transcripts, words or letters anywhere in the picture, at any moment; any speech is heard only, never written.`;
 }
 
 export function buildAgentJob(
@@ -343,7 +366,10 @@ export async function narrateWithDeps({ project, text, voice, engine, speed, sty
   try {
     return { output_dir, credits: 0, engine, voice: v, ...(await deps.speakWithGemini(line, v, target, style)) };
   } catch (err) {
-    if (!/\b429\b|quota|RESOURCE_EXHAUSTED|rate limit/i.test(String((err as Error).message))) throw err;
+    const why = String((err as Error).message);
+    if (!/\b429\b|quota|RESOURCE_EXHAUSTED|rate limit/i.test(why)) throw err;
+    // The per-minute limit is waited out inside speakWithGemini; reaching here with it means Google kept refusing.
+    const daily = !/per-minute limit/.test(why);
     const spoken = await deps.speakWithKokoro(line, KOKORO_DEFAULT_VOICE, target);
     return {
       output_dir,
@@ -352,7 +378,9 @@ export async function narrateWithDeps({ project, text, voice, engine, speed, sty
       voice: KOKORO_DEFAULT_VOICE,
       fell_back_from: "gemini",
       ...spoken,
-      note: `Google AI Studio's daily limit is used up, so this take was recorded with Kokoro (${KOKORO_DEFAULT_VOICE}) instead. Record it again with ${v} once the limit resets.`,
+      note: daily
+        ? `Google AI Studio's daily limit is used up, so this take was recorded with Kokoro (${KOKORO_DEFAULT_VOICE}) instead. Record it again with ${v} once the limit resets.`
+        : `Google AI Studio kept refusing (per-minute limit) after waiting, so this take was recorded with Kokoro (${KOKORO_DEFAULT_VOICE}). Record it again with ${v} in a minute, one take at a time.`,
     };
   }
 }

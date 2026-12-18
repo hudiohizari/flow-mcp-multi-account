@@ -17,6 +17,7 @@ import {
   discardFileOp,
   downloadAssetsOp,
   editCharacterOp,
+  extendPrompt,
   findContinueEcho,
   narrateWithDeps,
   nextStem,
@@ -64,6 +65,7 @@ export interface Core {
   cast(): Promise<unknown>;
   character_edit(a: Args<"character_edit">): Promise<unknown>;
   edit(a: Args<"edit">): Promise<unknown>;
+  extend(a: Args<"extend">): Promise<unknown>;
   trash(a: Args<"trash">): Promise<unknown>;
   discard(a: Args<"discard">): Promise<unknown>;
   set_key(a: Args<"set_key">): Promise<unknown>;
@@ -272,6 +274,17 @@ export class LocalCore implements Core {
     const output_dir = projectDir(project, this.cfg().outputRoot);
     const job = this.queue.add(
       { prompt, type: "video", max_credits: 0, edit_asset: asset, download_quality, output_dir, file_stem: nextStem(this.queue, output_dir, "edit") },
+      { accountId: owner.id, accountLabel: owner.label },
+    );
+    return { output_dir, jobs: [jobView(job)] };
+  }
+
+  // Lengthens a clip with Flow's own Extend, which continues it seamlessly in the same tile.
+  async extend({ project, asset, prompt, seconds, max_credits, download_quality }: Args<"extend">) {
+    const owner = this.accountService.requireActiveAccount();
+    const output_dir = projectDir(project, this.cfg().outputRoot);
+    const job = this.queue.add(
+      { prompt: extendPrompt(prompt, seconds), type: "video", max_credits, duration: seconds, extend_asset: asset, download_quality, output_dir, file_stem: nextStem(this.queue, output_dir, "extend") },
       { accountId: owner.id, accountLabel: owner.label },
     );
     return { output_dir, jobs: [jobView(job)] };

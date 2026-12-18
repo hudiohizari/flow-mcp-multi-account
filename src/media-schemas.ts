@@ -176,6 +176,10 @@ export const mediaShapes = {
     text: z.string().min(1).max(3000),
     voice: z.string().min(1).optional(),
     speed: z.number().min(0.5).max(2).optional(),
-    style: z.string().max(200).optional(),
+    style: z
+      .string()
+      .max(200)
+      .optional()
+      .describe("Gemini delivery note, a few words. 'quiet', 'hushed', 'soft' or 'close to the mic' make it whisper; say 'full clear voice, uneasy' for a tense spoken read."),
   },
 };

@@ -9,7 +9,8 @@ OmniFlow (lingoflow.pro/omniflow), using subscription credits instead of the API
   `src/remote.ts` RemoteCore (used when another process owns port 8787) · `src/index.ts` MCP tools · `src/studio.ts` standalone panel
 - `studio/index.html` Studio UI (single file, vanilla JS, mobile-first) · `src/chain.ts`, `src/assemble.ts` ffmpeg ·
   `src/techniques.ts` presets · `src/playbook.ts` guidance returned by `flow_status`
-- Test: `node scripts/e2e.mjs <project> '<scenes json>'` (spends credits unless scenes are images)
+- Test: `npm test` builds and runs test/*.test.mjs (no browser, no credits; GitHub runs it on every push on Mac,
+  Linux and Windows). Live: `node scripts/e2e.mjs <project> '<scenes json>'` (spends credits unless scenes are images)
 
 ## Rules
 
@@ -763,3 +764,167 @@ The preview tool could not read the project while it lived in ~/Desktop; check t
 - OWNER SHUTDOWN CLOSED CHROME: LocalCore.close() sent Browser.close, so every SIGTERM to an owner (Antigravity
   restarting its MCP, a test MCP exiting) killed the Flow Chrome mid-job and the next owner relaunched it. close() now
   leaves Chrome alone. Checked: a test MCP on 8799 exited and Chrome kept its pid.
+- EXTEND (mapped live 2026-11-24; BUILT as `flow_extend` / runExtend, verified the same day). Click a video tile -> /project/<id>/edit/<uuid> (the
+  scene editor; buttons unchanged since 2026-11-21). The timeline clip is `.timeline-contents [cdkdrag]` (class `clip`;
+  right-click menu: Copy, Paste, Save to Project, Download, Delete). The `+` after it is button `Add clip`, which now
+  opens a menu: `Add clip` and `Extend` (menuitem text "keyboard_double_arrow_right Extend", so match /Extend/).
+  Extend mode: a grey "Extend" block appears after the clip on the timeline, the prompt box becomes textbox
+  "What happens next?", the chips read `Settings trigger` "4s", "Omni 1.2 Flash" and `Exit extend mode` ("Extend x").
+  The Settings trigger opens slider `Extend Length` (input range min 3, max 10, step 1, value = seconds, default 4)
+  with the quote link "<N> credits": 1 credit a second on a 360p clip (3 s = 3 ... 10 s = 10); a 720p clip not yet
+  quoted. `Exit extend mode` leaves it with nothing added. Two paid runs (3 credits each, the user's OK): rendering takes
+  ~40 s, the timeline clip carries class `is-extend-generating` and the view shows "NN%"; then "Total duration" grows,
+  a `Redo Extend` button appears, and the result is the SAME clip in the SAME grid tile (a "stacks" icon, no new tile),
+  so downloading that tile gives the whole longer clip: 3 -> 6 -> 9.0 s, joins seamless at 8 frames a second. Escape
+  with no popover open LEAVES the editor, so runExtend presses it only while the slider shows. core.extend frames the
+  prompt the way the user's own extensions worked: "Continue the scene seamlessly for N seconds ..." + "Keep the same
+  characters, look, style, lighting and camera" unless the prompt already says so.
+- DOCKED AGENT PANEL (2026-11-24): an agent conversation now stays open as a panel on the right (`flow-agent-panel`
+  with `.agent-panel-header`: "Open session history", "Agent settings", "Close"); while it shows, the page's prompt box,
+  Settings trigger and Flow Agent switch are gone. One appeared mid-session with a "Develop a storyboard" conversation
+  nobody typed, and agent mode was found ON. closeAgentPanel() presses its Close (ends nothing); runGeneration and
+  runExtend close it and switch the agent off before starting, setAgentMode closes it on every try, and
+  closeAgentSession closes it too. With the agent on and no conversation the composer reads "What's next?".
+- RETIRED MODELS REMOVED (2026-12-04, the user's call): Omni 1.1 Flash, Veo 3.1 Fast and Veo 3.1 Quality leave Flow on
+  2026-12-05. Studio lists only Omni 1.2 Flash and Veo 3.1 - Lite, and a panel whose saved state names a retired model
+  switches to the default at load (without that VIDEO_COST[model] is undefined and the whole page dies). Omni 1.2
+  tripled the price of an 8 s 720p clip (24, was 12), so the guides' examples are now 360p. From Google's help page
+  (support.google.com/flow/answer/16526234): Extend is 1 credit a second at 360p and 3 at 720p, and needs a paid AI plan;
+  upscaling to 1080p is free up to 10 s, then 1 credit a second, also paid plans only. There is no audio or
+  text-to-speech price because Flow makes no audio on its own; voices work only inside video generations.
+- NEVER TOUCH THE OPEN FLOW WINDOW JUST TO LOOK SOMETHING UP (2026-12-02): it is shared by every chat and app. Read
+  Google's help pages instead.
+- DESKTOP FILES (2026-12-06): another app's agent batch failed with "EPERM: operation not permitted, copyfile
+  '~/Desktop/.../style_ref.png' -> '/tmp/flow-mcp-.../fm-...png'": the owner process (Claude Desktop's own
+  flow-mcp) may not read the folders macOS protects per app. uploadAsset now goes through stageCopy (copyfile, then a
+  plain read, then an error saying to copy the file outside Desktop/Documents/Downloads), and RemoteCore copies any
+  first_frame/last_frame/reference_images/image under those folders into HOME_DIR/uploads/ho-* (one copy per file per
+  call, pruned after 7 days) before handing the job to the owner. Tested with a locked file and the real Desktop
+  reference. Not yet seen live in the owner, which still runs the Dec 4 code.
+- DEC 2026 FLOW UPDATE (mapped live 2026-12-06 in a separate tab on a test project, the user's window untouched,
+  0 credits). Changelog "Side-by-side Tools and more aspect ratios for image generation", 12/4/2026.
+  1. "WHAT'S NEW" POPUP = the real cause of another app's six failed image jobs ("waiting for Settings trigger"). After an
+     update Flow opens dialog "What's new" (`flow-change-log-modal`, backdrop "blurred-backdrop") over the project ONCE:
+     an iframe of slides (gstatic .../flow/changelogs/<id>.html; `Next`/`Back` are labels with role=button over
+     `.page-radio` inputs, and it posts {type:"changelog-slide", slideIndex, totalSlides} to the page). Escape and the
+     backdrop do nothing and `Get started` stays DISABLED until the last slide has been shown; `View all changelogs`
+     closes it but leaves for /changelogs (which is where the user's window ended up). dismissOverlays now calls
+     closeWhatsNew: Next until Get started enables, press it (0.8 s, verified on the popup reopened from /changelogs);
+     else View all changelogs and load the project again; else a plain-words error.
+  2. IMAGE ASPECT IS A MENU NOW, in the composer AND in the agent's Image defaults: button "Aspect ratio: 16:9" opens
+     menuitemradio items "8:1 Wide banner", "4:1 Panoramic", "21:9 Cinematic", "16:9 Widescreen", "3:2 Photo",
+     "4:3 TV", "5:4 Print", "1:8 Skyscraper", "1:4 Tall banner", "9:16 Stories", "2:3 Poster", "3:4 Portrait",
+     "4:5 Social", "1:1 Profile"; picking one closes only the menu. The old radio lookup would have failed every image
+     job with a ratio. pickAspect handles both places; video mode still has radios 16:9 / 9:16.
+  3. The nine NEW ratios are Nano Banana 2.1 only: picking one switches Pro or 2 Lite to 2.1 and REMOVES the model menu
+     ("Select model family"), so pickModel accepts that for the default model and core refuses a named other model
+     with a new ratio up front. Measured: 21:9 = 1584x672, 4:5 = 928x1152, agent 3:2 = 1264x848 (3 of 3 from the agent).
+  4. TOOLS: left menu "Tools" -> /project/<id>/tools (library: Image Editor, Mockup, Shot Explorer...); a Tool opens
+     full screen at /project/<id>/tool/<uuid>?mode=APP (`Dock to side panel`, `Done`, `Back`) or docked beside the grid
+     at ?tool=<uuid> (`Close tool panel`, `Expand to fullscreen`, `Reset tool and clear media`). Docked, the composer and
+     its Settings trigger stay usable, but the Tool's "Tool Builder" prompt box stays mounted in `flow-applet-keep-alive`,
+     so a bare ".ProseMirror" matched TWO boxes (typePrompt would have hit a strict-mode error). composerBox() =
+     "flow-project-page flow-prompt-box .ProseMirror". A reload does not bring a docked Tool back. A Tool opened in a
+     project gets a left-menu entry (More options -> `Remove`, which asks "This will clear your saved data and reset all
+     settings" -> `Reset`); localStorage keys flow-opened-applet-ids (per project) and flow-docked-applet-ids.
+  5. FLOW_MCP_TAB=<part of an address> pins a test copy to its own tab, so tests never touch the shared Flow window
+     (getFlowPage otherwise takes the FIRST Flow tab, which is the user's).
+- NO TABS LEFT (2026-12-07): when the Flow Chrome's last tab is closed, Chrome keeps running windowless and every new
+  connectOverCDP fails with "Browser context management is not supported" (Browser.setDownloadBehavior). getBrowser now
+  opens a Flow tab with PUT <cdp>/json/new?<flow url> and connects again; the same call by hand brought the window back.
+  Trashing test images: a collection's tile menu offers "Move all contents to trash", which also DELETES the collection
+  for good ("This action cannot be undone"); trash the images one by one from inside the collection instead.
+- NANO BANANA 3 (mapped live 2026-12-08 in a separate tab, 0 credits). The composer's model menu now reads
+  "🍌 Nano Banana Pro Leaving Dec 22", "🍌 Nano Banana 2 Lite", "🍌 Nano Banana 2.1", "🍌 Nano Banana 3"; newestNanoBanana
+  picks 3 with no code change. Nano Banana 3: 0 credits at x1-x4, all 14 shapes, and its model menu STAYS with the new
+  shapes (on 2.1 a new shape hides the menu; on Pro/2 Lite it switches to 2.1). It adds radios "1k" / "2k" (2k by
+  default; not driven) and the Thinking level. applySettings now picks the model BEFORE the shape, or a 2.1 project
+  asked for 21:9 would lose the model menu and stay on 2.1. Verified: composer set to 2.1, a 21:9 job with no model
+  -> switched to 3 and saved 3061x1312 (2.1 gave 1584x672).
+  AGENT MODEL WAS NEVER SWITCHED: the agent's "Model" radios are bare <input>s named by their <label>, so
+  pickAgentImageModel read empty names and silently left the agent on its old model; a click on the input itself also
+  times out. It now reads names from the group's ariaSnapshot and clicks the label text, model before shape. Verified:
+  agent set to 2.1, a 4:5 batch -> agent switched to 3, images 1817x2272 (2.1 gave 928x1152), 3 of 3 in order.
+  The user's Flow tab disappeared during testing on 2026-12-07 AND 2026-12-08 (no MCP code closes tabs); both times
+  it was reopened on Flow's home page with PUT <cdp>/json/new.
+- KOKORO ENGINE ON FIRST USE (2026-12-14, after an outside audit pointed at install size): kokoro-js and
+  @huggingface/transformers (with onnxruntime, ~460 MB of a 477 MB node_modules) are no longer dependencies. The first
+  take runs `npm install` (npm-cli.js beside process.execPath, npm_* env stripped, node's folder first on PATH) of the
+  pinned versions into `~/.flow-mcp/kokoro-engine-<ver>.part-<pid>`, writes `load.mjs` (re-exports KokoroTTS,
+  TextSplitterStream, env) LAST and renames the folder into place: a failed install leaves nothing, two at once both
+  work. The worker loads the engine by path (job.engine) or, when the project's own node_modules still has kokoro-js
+  (installs from before), from there; an old caller's job with no `engine` therefore still works. Measured with an
+  empty npm cache: 169 MB downloaded, first take 7.5 s with the model already present, then 1.3 s; a fresh
+  `npm ci` is 72 MB. LICENSE (ISC) added; `npm test` + .github/workflows/test.yml added the same day.
+- AGENT-FIRST LAYOUT (Google's "new Flow Agent", early access for AI Ultra from 2026-12-15, wider rollout early 2027;
+  Settings > General has a switch "Use the new Flow Agent" to go back to classic - the user's to flip, never ours).
+  Mapped 2026-12-16 in a background tab on the test project; the code keeps the classic path and adds this one.
+  1. NO AGENT SWITCH. The prompt box ("Describe your goal, @ to add media, / for direct prompting") talks to the agent.
+     Typing "/" opens listbox "Commands": /image, /video, /animate (start & end frames). A picked command is a chip
+     outside the editor (div.direct-command-chip: "Image" + button "Remove command") and brings back "Settings trigger"
+     with the old popover minus the Image|Video and Frames|Ingredients radios. isAgentFirst() / useCommand() in flow.ts;
+     runGeneration uploads first (only the agent and /image, /video have the upload button), then picks the command.
+     /image popover: Aspect ratio menu, model menu, 1k|2k, Thinking level, x1-x4, "<N> credits". /video and /animate:
+     16:9|9:16, model, 4s|6s|8s for Veo 3.1 - Lite, x1-x4; Veo Lite 8 s quoted 5 credits (Ultra account).
+  2. CLEARING THE PROMPT: select-all + Delete leaves the text; select-all + Backspace clears it and keeps the chip.
+  3. UPLOADS: no "Add media menu"; "Add ingredients to the prompt box" -> "Upload media" (filechooser).
+  4. LEFT MENU = flow-agent-centric-nav-rail: All media link, Collections (Create collection, entries with More options),
+     Chats (New chat, past chats), Tools, Trash, Settings. Images/Videos/Characters/Scenes/Uploads moved to the grid's
+     group "Media filters" (buttons, aria-pressed); clickProjectNav tries those first. "New character" still shows under
+     the Characters filter.
+  5. AGENT SETTINGS: button "Agent settings, Standard" (mode in the name) -> popover, dialog "Agent settings"
+     (.agent-settings-popover): confirm radios "Always ..."/"Never ...", Image defaults, Video defaults, Mode Standard |
+     Deep thinking. Image defaults opens Flow's SETTINGS dialog on its Agent tab (Back, Model radiogroup, Aspect ratio
+     menu, x1-x4, 1k|2k, Thinking level); closed with its Close. After a run the agent shows a card ("Collapse card",
+     "Open in chat", its reply) above the prompt box.
+  6. TILES: a narrow tile (portrait shape, smallest grid size) shows only More options + Animate on hover, so Reuse prompt
+     is taken from the More options menu when the hover bar lacks it (the first 4:5 batch timed out on every match).
+     Image tiles' hover bar otherwise has a one-click Download (the 2K original). A collection page's top-bar More options
+     is in flow-media-grid-controls (Download collection, Rename, Move all contents to trash). Video tile Download
+     submenu unchanged: 270p GIF, 720p Original size, 1080p Upscaled, 4K Upscaled · 50 credits.
+  Verified with a test MCP pinned to the test tab: a free image (/image, 2K download, 45 s), an image with an uploaded
+  reference, a 3-image 4:5 agent batch (3 of 3 in order, one collection ZIP, 105 s), flow_assets, flow_characters,
+  flow_download; and, by MISTAKE, two Veo Lite clips (/video and /animate from an uploaded first frame, 5 credits each):
+  max_credits had been passed once for the call, which the schema dropped, so each scene ran on the default 25.
+  generate now takes a call-level max_credits for every scene that sets none (unit-tested). NOT yet run in this layout:
+  flow_character_edit, flow_edit, flow_continue, flow_trash. flow_extend WAS (2026-12-17, 6 credits, the user's OK): a 3 s
+  Omni 1.2 Flash 360p clip through /video (3 credits, 51 s), then Extend +3 s (3 credits, 54 s) -> one 6.0 s file, no
+  jump at the join. The edit view is unchanged in this layout (Add clip -> Extend, "What happens next?", slider "Extend
+  Length" 3-10, quote link); it now also has "Edit in chat" and the box "Make a direct edit with Omni 1.2 Flash".
+  Extend quotes 3 credits a second on 720p clips (Veo Lite and Omni 720p alike), 1 on 360p.
+  7. HOME PAGE: tablist "Homepage sections" with tabs "Quick Flows" | "Projects"; "New project" is on Projects, and
+     Flow reopens the tab last used, so createProject picks Projects first. Verified: flow_new_project "The Last Fire"
+     in 3.6 s, name held after a reload.
+  8. EMPTY PROJECT: no "Media filters" group (and no Characters entry) until the project holds media; the left rail
+     shows only All media, Collections, Chats, Tools, Trash. The character page has its own address,
+     /project/<id>/character, so createCharacter goes there when Characters cannot be opened. Verified: flow_character
+     from an uploaded portrait in 7.6 s (name and personality set), then listed by flow_characters.
+  9. The ingredients picker has a "Select project" combobox: assets of OTHER projects can be attached (not used yet).
+- FILM CONSISTENCY (2026-12-16, The Last Fire, 45 stills): flow_agent_images `references` take `kind`: character | object (likeness
+  only, never the reference's pose or background) or place (the setting itself: layout, landforms, props and light carry
+  over, seen from each scene's angle). A free reference set first (the camp, the valley, each animal, each extra person, the
+  key prop) plus scene_references per shot kept 45 stills on-model; 6 needed a redo (a metal belt buckle, a tent camp
+  that does not exist, a hide-tent background, a woodpile that the story had burned, eyes too small, a wrong action).
+  Check every still against the story's continuity, not just the character.
+- hoverTile centres the tile (scrollIntoView block:center) before the pointer moves: scrolled only "into view" a tile sat
+  under the prompt box and the agent's reply card, its buttons never showed, and a 22-image batch stopped on image 11.
+- SPEED AND MATERIAL IN VEO 3.1 LITE (2026-12-17, Floor Zero -> Breakout): prompts with "slowly", "still", "calm" gave
+  clips that barely move (motion per second 0.4-3.1, mean frame difference at 90x160); action verbs, hard cuts every ~2 s and
+  a moving hand-held camera gave 2.2-11.6 with no second under 1.5. A felt puppet turned into a REAL hamster after 2 s when
+  named once; naming it in every shot ("the felt puppet ...", "never real fur, never a real animal", a felt character sheet
+  as the still's reference) kept it felt for all 8 s. "Curtain's rope pull cord" came back as a hanging rope with a loop
+  that reads as a noose; and "harsh on-camera flash" was drawn once as a glowing orb on the character.
+  A one-shot gag with an OBJECT and two characters failed in Veo 3.1 Lite: a cookie pushed off a table flew UP and came
+  back to the plate while the cat also held a piece, a second identical hamster appeared mid-clip, and "the ceiling light
+  clicks on" became a glaring lamp. Thrown or falling objects, catches and two look-alike puppets are where Lite breaks.
+- LEFTOVER /animate CHIP (2026-12-17, Floor Zero): an agent batch started right after an /animate clip (first + last
+  frame) failed at once waiting 8 s for "Add ingredients to the prompt box": the /animate command has no ingredients
+  picker and its chip was still in the composer. uploadAsset now drops any command chip (useCommand(page, null)) and
+  clears overlays when the button is missing, then waits 15 s. The same batch rerun by hand had worked.
+- WHISPERED TAKES (2026-12-17, Floor Zero, the user: "why are these voice samples like whispers?"): the style note "quiet, tense,
+  close to the mic" made all three Gemini voices whisper; a voicing check (share of 40 ms frames with a pitch, autocorrelation
+  > 0.5 at 75-400 Hz) read 0-5 %. "full clear voice, uneasy" gave 62-75 %, normal speech. Never put quiet/hushed/soft/close-mic
+  in a style note unless a whisper is wanted; the `style` description now says so.
+- Google TTS 429s come in two kinds: per-minute (several takes at once; Google names a PerMinute quota and a retryDelay)
+  and daily. speakWithGemini waits out the per-minute one (up to 3 times) and only the daily one falls back to Kokoro;
+  before, four parallel takes put two lines in the wrong voice with a note blaming the daily limit.

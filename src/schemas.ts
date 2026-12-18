@@ -1,14 +1,19 @@
 import { z } from "zod";
 import { mediaShapes } from "./media-schemas.js";
 
+// Flow's 14 image shapes (mapped 2026-12-06). Every image model makes the classic five; the other nine come from Nano
+// Banana 3 and 2.1 only. Video is 16:9 or 9:16.
+export const IMAGE_ASPECTS = ["21:9", "16:9", "4:3", "3:2", "5:4", "4:1", "8:1", "9:16", "3:4", "2:3", "4:5", "1:4", "1:8", "1:1"] as const;
+export const CLASSIC_ASPECTS: readonly string[] = ["16:9", "9:16", "4:3", "3:4", "1:1"];
+
 export const sceneSchema = z.object({
   prompt: z.string().min(1).describe("Full English prompt for one clip: action, shot and camera move, location, style, light, sound."),
   type: z.enum(["video", "image"]).default("video"),
-  model: z.string().optional().describe("Model label as shown in Flow, e.g. 'Omni 1.2 Flash' or 'Veo 3.1 - Lite'."),
-  aspect_ratio: z.enum(["16:9", "9:16", "1:1", "4:3", "3:4"]).optional().describe("Video supports 16:9 and 9:16 only."),
-  duration: z.number().int().min(3).max(15).optional().describe("Video length in seconds."),
+  model: z.string().optional().describe("Model label as shown in Flow, e.g. 'Omni 1.2 Flash' or 'Veo 3.1 - Lite'. Images default to the newest Nano Banana (3)."),
+  aspect_ratio: z.enum(IMAGE_ASPECTS).optional().describe("Video: 16:9 or 9:16 only. Images: any of the 14; all but 16:9, 9:16, 4:3, 3:4, 1:1 need Nano Banana 3 or 2.1."),
+  duration: z.number().int().min(3).max(15).optional().describe("Video length in seconds. Omni 1.2 Flash: 3-15. Veo 3.1 - Lite: 4, 6 or 8."),
   resolution: z.enum(["360p", "720p"]).optional().describe("Video resolution. Omni models only."),
-  max_credits: z.number().int().min(0).default(25).describe("Safety cap: skipped if Flow quotes more credits than this."),
+  max_credits: z.number().int().min(0).optional().describe("Safety cap: skipped if Flow quotes more credits than this. Default: the call's max_credits, else 25."),
   variants: z.number().int().min(1).max(4).optional().describe("Outputs per prompt. Default 1."),
   first_frame: z.string().optional().describe("First frame: absolute image path, 'asset:<title>', or finished clip path."),
   first_frame_at: z.number().min(0).optional().describe("Frame second when first_frame is a clip."),
@@ -33,6 +38,8 @@ export const shapes = {
   generate: {
     project: z.string().min(1).describe("Folder name for the downloaded clips."),
     scenes: z.array(sceneSchema).min(1).max(100),
+    // A cap given once for the whole call used to be dropped as an unknown key, and every scene ran on the default 25.
+    max_credits: z.number().int().min(0).optional().describe("Safety cap for every scene without its own (default 25). 0 = quote only."),
   },
   wait: {
     job_ids: z.array(z.string()).optional().describe("Job ids or task_id from still_working. Default: all queued jobs."),
@@ -51,9 +58,21 @@ export const shapes = {
   agent: {
     project: z.string().min(1).describe("Folder name for the downloaded images."),
     scenes: z.array(z.string().min(1)).min(1).max(50).describe("One image description per scene."),
-    aspect_ratio: z.enum(["16:9", "9:16", "1:1", "4:3", "3:4"]).default("16:9"),
+    aspect_ratio: z.enum(IMAGE_ASPECTS).default("16:9").describe("Any of Flow's 14 image shapes."),
     download_quality: z.enum(["original", "upscaled"]).optional(),
-    references: z.array(z.object({ image: z.string().min(1), name: z.string().min(1).max(40) })).max(10).optional(),
+    references: z
+      .array(
+        z.object({
+          image: z.string().min(1),
+          name: z.string().min(1).max(40),
+          kind: z
+            .enum(["character", "place", "object"])
+            .optional()
+            .describe("'place' keeps the setting (layout, props, light) from each scene's angle; 'character' (default) and 'object' keep only the likeness."),
+        }),
+      )
+      .max(10)
+      .optional(),
     scene_references: z.array(z.array(z.string())).optional(),
   },
   voices: {},
@@ -62,6 +81,14 @@ export const shapes = {
     asset: z.string().min(1),
     prompt: z.string().min(1),
     acknowledge_cost: z.literal(true),
+    download_quality: z.enum(["original", "upscaled"]).optional(),
+  },
+  extend: {
+    project: z.string().min(1).describe("Local folder for the extended clip."),
+    asset: z.string().min(1).describe("Title (or prefix) of a video in the Flow project; Flow lengthens that same clip."),
+    prompt: z.string().min(1).describe("What happens next, as one continuous moment."),
+    seconds: z.number().int().min(3).max(10).default(8).describe("Seconds to add, 3-10 per extension."),
+    max_credits: z.number().int().min(0).default(25).describe("Safety cap: nothing is generated above this quote (1 credit/s at 360p, 3 at 720p)."),
     download_quality: z.enum(["original", "upscaled"]).optional(),
   },
   continue_shot: {

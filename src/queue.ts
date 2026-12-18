@@ -25,7 +25,7 @@ export interface SceneParams {
   duration?: number;
   resolution?: "360p" | "720p";
   model?: string;
-  aspect_ratio?: "16:9" | "9:16" | "1:1" | "4:3" | "3:4";
+  aspect_ratio?: string;
   variants?: number;
   first_frame?: string;
   first_frame_at?: number;
@@ -34,9 +34,11 @@ export interface SceneParams {
   chain_from?: string;
   reference_from?: string;
   edit_asset?: string;
+  // Title of a video in the Flow project to lengthen with Flow's Extend; `duration` is the seconds to add (3-10).
+  extend_asset?: string;
   agent_scenes?: string[];
   agent_numbers?: number[];
-  agent_refs?: { image: string; name: string }[];
+  agent_refs?: { image: string; name: string; kind?: "character" | "place" | "object" }[];
   agent_scene_refs?: string[][];
   agent_ref_assets?: string[];
   continue_from?: string;

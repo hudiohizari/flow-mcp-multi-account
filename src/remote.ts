@@ -12,6 +12,7 @@ import {
 } from "./core.js";
 import { AppError, ERROR_CODES, type ErrorBody, type HttpStatus } from "./errors.js";
 import { apiPath, type ApiMethod } from "./shared/routes.js";
+import { stageFiles } from "./stage-files.js";
 
 const REQUEST_TIMEOUT_MS = 180_000;
 
@@ -41,8 +42,13 @@ export class RemoteCore implements Core {
     return data;
   }
 
+  // Files under the folders macOS protects per app are copied out first: the owner process may not be allowed to read them.
+  private staged(a: unknown): unknown {
+    return stageFiles(a, { uploadDir: this.getCfg().uploadDir });
+  }
+
   status = (a: unknown) => this.call("status", a);
-  generate = (a: unknown) => this.call("generate", a);
+  generate = (a: unknown) => this.call("generate", this.staged(a));
   cancel = (a: unknown) => this.call("cancel", a);
   retry = (a: unknown) => this.call("retry", a);
   assets = (a: unknown) => this.call("assets", a);
@@ -52,16 +58,17 @@ export class RemoteCore implements Core {
   voices = voicesHere;
   narrate = narrateHere;
   new_project = (a: unknown) => this.call("new_project", a);
-  character = (a: unknown) => this.call("character", a);
+  character = (a: unknown) => this.call("character", this.staged(a));
   characters = () => this.call("characters", {});
   cast = () => this.call("cast", {});
   character_edit = (a: unknown) => this.call("character_edit", a);
   edit = (a: unknown) => this.call("edit", a);
+  extend = (a: unknown) => this.call("extend", a);
   trash = (a: unknown) => this.call("trash", a);
   discard = (a: unknown) => this.call("discard", a);
   set_key = (a: unknown) => this.call("set_key", a);
-  continue_shot = (a: unknown) => this.call("continue_shot", a);
-  agent = (a: unknown) => this.call("agent", a);
+  continue_shot = (a: unknown) => this.call("continue_shot", this.staged(a));
+  agent = (a: unknown) => this.call("agent", this.staged(a));
   outputs = () => this.call("outputs", {});
   transcribe = transcribeHere;
   caption_preview = captionPreviewHere;

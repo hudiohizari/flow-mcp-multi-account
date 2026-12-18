@@ -35,6 +35,7 @@ export interface ChromeDeps {
   getConfig: () => FlowConfig;
   cdpProbe: (cdpUrl: string) => Promise<{ ok: boolean; isCdp: boolean }>;
   connectOverCDP: (cdpUrl: string) => Promise<Browser>;
+  openTab: (url: string) => Promise<void>;
   spawnChrome: (bin: string, args: string[]) => number | undefined;
   listProcesses: (platform: NodeJS.Platform) => Promise<{ pid: number; command: string }[]>;
   isPidAlive: (pid: number) => boolean;
@@ -53,6 +54,7 @@ function defaultDeps(): ChromeDeps {
     getConfig,
     cdpProbe: defaultCdpProbe,
     connectOverCDP: (url) => chromium.connectOverCDP(url),
+    openTab: (url) => fetch(url, { method: "PUT" }).then(() => undefined, () => undefined),
     spawnChrome: (bin, args) => {
       const child = spawn(bin, args, { detached: true, stdio: "ignore" });
       child.unref();
@@ -253,11 +255,25 @@ export class ChromeManager {
     if (this.browser?.isConnected() && this.activeProfileDir === resolved) return this.browser;
     const owner = await this.verifyCdpOwner(profileDir, true);
     if (!owner.up) await this.launchChrome(profileDir, startUrl);
-    const connected = await this.deps.connectOverCDP(cfg.cdpUrl);
+    const connected = await this.connect(cfg);
     this.browser = connected;
     this.activeProfileDir = resolved;
     this.bindDisconnect(connected);
     return connected;
+  }
+
+  // On a Mac, Chrome keeps running after its last window closes, and a new CDP connection then fails with "Browser
+  // context management is not supported" (seen 2026-12-07). Opening one tab through DevTools' own endpoint brings a
+  // window back; then connect again.
+  private async connect(cfg: FlowConfig): Promise<Browser> {
+    try {
+      return await this.deps.connectOverCDP(cfg.cdpUrl);
+    } catch (e) {
+      if (!/context management is not supported/i.test(String(e))) throw e;
+      await this.deps.openTab(`${cfg.cdpUrl}/json/new?${inEnglish(cfg.flowUrl)}`);
+      await this.deps.sleep(2500);
+      return this.deps.connectOverCDP(cfg.cdpUrl);
+    }
   }
 
   private async openOrReuseFlowPage(b: Browser, startUrl?: string): Promise<{ page: Page; authInProgress: boolean }> {
@@ -265,7 +281,10 @@ export class ChromeManager {
     const context = b.contexts()[0];
     if (!context) throw new AppError(503, ERROR_CODES.CDP_UNAVAILABLE, t("error.CHROME_NO_CONTEXT"));
     const pages = context.pages();
-    const flowPage = pages.find((p) => isFlowHost(p.url(), cfg) && !isSignInUrl(p.url(), cfg));
+    // FLOW_MCP_TAB (part of an address) makes a test copy drive its own tab and never the shared Flow window.
+    const only = process.env.FLOW_MCP_TAB;
+    const flowPage = pages.find((p) => isFlowHost(p.url(), cfg) && !isSignInUrl(p.url(), cfg) && (!only || p.url().includes(only)));
+    if (only && !flowPage) throw new AppError(503, ERROR_CODES.CDP_UNAVAILABLE, `No Flow tab whose address contains "${only}" (FLOW_MCP_TAB).`);
     if (flowPage) {
       await ensureEnglish(flowPage, cfg);
       return { page: flowPage, authInProgress: false };
@@ -330,7 +349,7 @@ export class ChromeManager {
       const resolved = resolve(profileDir);
       const b = this.browser?.isConnected() && this.activeProfileDir === resolved
         ? this.browser
-        : await this.deps.connectOverCDP(cfg.cdpUrl);
+        : await this.connect(cfg);
       if (this.browser !== b) {
         this.browser = b;
         this.activeProfileDir = resolved;

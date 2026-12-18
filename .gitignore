@@ -2,3 +2,4 @@ node_modules
 dist
 
 /workflow/
+.DS_Store

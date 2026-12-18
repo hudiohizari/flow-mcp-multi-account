@@ -142,6 +142,18 @@ server.registerTool(
 );
 
 server.registerTool(
+  "flow_extend",
+  {
+    title: "Extend a video",
+    description:
+      "Lengthen a clip already in the Flow project with Flow's Extend: 3-10 s per call into the same clip; call again for a longer shot. Flow's quote is checked against max_credits. Paid Google AI plan only. Spends credits, so ask the user first. Queued; use flow_wait for the file.",
+    inputSchema: shapes.extend,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  (args) => reply(core.extend(args)),
+);
+
+server.registerTool(
   "flow_continue",
   {
     title: "Continue a clip, keeping a character attached",

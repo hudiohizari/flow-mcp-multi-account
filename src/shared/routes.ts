@@ -27,6 +27,7 @@ export const API_METHODS = [
   "characters",
   "character_edit",
   "edit",
+  "extend",
   "trash",
   "discard",
   "set_key",

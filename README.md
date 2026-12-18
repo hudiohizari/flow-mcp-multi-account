@@ -126,8 +126,9 @@ Nothing below costs a credit until step 4, and the assistant asks before spendin
    whole hillside glowing. Match each one to the last."* Free: stills cost nothing, so get the look
    right here before spending.
 4. **Shoot it.** *"Turn those into three 10-second shots, each starting where the last one ended,
-   720p, no more than 15 credits each."* This spends credits. The price is read from Flow's own
-   quote first and the scene is skipped if it is over your cap.
+   360p, no more than 10 credits each."* This spends credits: 30 in all, inside the 50 free ones a day
+   (720p costs three times as much). The price is read from Flow's own quote first and the scene is
+   skipped if it is over your cap.
 5. **Narrate it.** *"Record this line with a warm documentary voice."* Free, any length.
 6. **Cut it.** *"Join the three shots under the narration, don't freeze the last frame."*
    The finished file lands in `~/flow-mcp-out/<project>/`.
@@ -198,6 +199,7 @@ agree on what is running. That API listens on 127.0.0.1 only and needs a per-run
 | `flow_trash` | Move an image, video or scene in the Flow project to Flow's Trash, where it can be restored. Exact title only; refuses if two items share it; never deletes permanently |
 | `flow_agent_images` | Fast image batch: hands up to 50 scenes to Flow's own Agent mode, rendered in parallel (20 images in ~204 s), 0 credits. The finished images are gathered into a Flow collection and come down as ONE ZIP of originals, checked against the batch and downloaded again if one is missing; if that step fails, the batch stops and says where the images are, and never downloads them one by one. If Agent mode cannot be used at all, the batch stops with the reason. Each image is matched back to its scene by its stored prompt, so file numbers are right in any finish order. Scenes the agent drops are re-asked of it (up to 2 rounds), then re-run one by one. `references` attaches characters, places and objects once in the agent's composer (like its + button), and `scene_references` says which scenes use which, so a whole story stays on-model; scenes made one by one keep their references |
 | `flow_edit` | Video-to-video edit of a clip already in the project (relight, weather, remove objects). Flow shows no quote first; about 20 credits for a 4 s clip |
+| `flow_extend` | Make a clip in the project longer with Flow's own Extend: 3 to 10 s at a time, continuing seamlessly from its end into the same clip, so call it again for a longer single shot. The price is read first (1 credit a second at 360p, 3 at 720p) and `max_credits` applies. Google needs a paid AI plan for this one |
 | `flow_continue` | Start a clip from the last frame of an existing one **with a character or your avatar still attached**. The composer allows a start frame or attached characters, never both, so this drives Flow's agent mode, which does both. No quote beforehand |
 | `flow_character` | Create a reusable character from a description (Flow draws the portrait) or an image, with a personality and a stock voice; use it as `asset:<name>` |
 | `flow_character_edit` | Restyle an existing character in place (free) and save the new portrait; name, personality and voice are kept, so every scene referencing it updates. Pass `look` with the updated description; with only a name it re-saves the current portrait |
@@ -220,8 +222,9 @@ Output lands in `~/flow-mcp-out/<project>/scene-NN.ext`.
 ### Narration voices
 
 `flow_narrate` uses **Kokoro** by default: a free voice that runs on your own computer, with no key, no daily
-limit and no length cap. Pick any of its 28 English voices (American and British) and a speed. The first take
-downloads its model once (326 MB, about a minute); after that a take records in a couple of seconds.
+limit and no length cap. Pick any of its 28 English voices (American and British) and a speed. It is not part of
+`npm install`: the first take downloads it once (about 500 MB, the voice engine and its model, a minute or two)
+into `~/.flow-mcp`; after that a take records in a couple of seconds.
 
 #### Google's voices (optional)
 
@@ -237,7 +240,10 @@ key → Save key**. It's checked with Google before it's saved, and stored only 
 - One generation at a time, with a random 25–70 second pause between them. The page carries an
   invisible reCAPTCHA; this drives the real interface at human pace and does nothing to evade it.
 - Before each generation the server reads Flow's own credit quote and skips the scene if it exceeds
-  `max_credits` (default 25).
+  `max_credits` (default 25). A `max_credits` given once for the whole call applies to every scene that sets none.
+- Both Flow layouts work: the classic one (a Flow Agent switch in the prompt box) and Google's new Flow Agent layout
+  (early access for AI Ultra since December 2026: no switch, `/image`, `/video` and `/animate` commands instead). The
+  server looks at the page before each step and takes the matching route, so there is nothing to set.
 - Any Google account language works. The server finds Flow's buttons by their English names, so its
   Chrome window always shows Flow in English (it adds `?hl=en` to the address). Your account's own
   language setting is never changed, and prompts can be written in any language.
@@ -264,6 +270,8 @@ build."* Then fully quit and reopen your assistant app so it loads the new versi
 ---
 
 ## Licence and risk
+
+Released under the [ISC licence](LICENSE).
 
 This automates Flow's web interface. It can break whenever Google changes that interface, and
 automated use may be against Google's terms of service. Use it on your own account, at your own
