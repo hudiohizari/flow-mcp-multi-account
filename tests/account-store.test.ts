@@ -16,7 +16,7 @@ test("AccountStore initializes legacy default, handles restart, missing profiles
     const store1 = new AccountStore(cfg);
     assert.equal(store1.getRegistryError(), null);
     assert.equal(store1.requireActiveAccount().id, "default");
-    assert.equal(statSync(cfg.accountsFile).mode & 0o777, 0o600);
+    if (process.platform !== "win32") assert.equal(statSync(cfg.accountsFile).mode & 0o777, 0o600);
     assert.equal(store1.getPaths(store1.requireActiveAccount()).profileDir, join(cfg.homeDir, "chrome-profile"));
     assert.equal(store1.getActivePaths().profileDir, join(cfg.homeDir, "chrome-profile"));
 

@@ -143,7 +143,7 @@ test("chrome-process URL helpers, process parser, probe, SingletonLock, and ensu
     assert.equal(defaultIsPidAlive(999_999_999), false);
 
     const posixProcs = await defaultListProcesses("darwin");
-    assert.ok(posixProcs.length > 0);
+    if (process.platform !== "win32") assert.ok(posixProcs.length > 0); // no `ps` on Windows
     const winProcs = await defaultListProcesses("win32", async () => ({ stdout: "101 chrome.exe\nbadline\n" }));
     assert.deepEqual(winProcs, [{ pid: 101, command: "chrome.exe" }]);
     const errProcs = await defaultListProcesses("darwin", async () => {

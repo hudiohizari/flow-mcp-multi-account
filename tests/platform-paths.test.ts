@@ -25,8 +25,8 @@ test("account paths resolve default vs secondary and enforce atomic writes and s
     const privFile = join(cfg.homeDir, "accounts.json");
     writeFileAtomic(privFile, "{\"ok\":true}", 0o600, true);
     assert.equal(readFileSync(privFile, "utf8"), "{\"ok\":true}");
-    assert.equal(statSync(privFile).mode & 0o777, 0o600);
-    assert.equal(statSync(cfg.homeDir).mode & 0o777, 0o700);
+    if (process.platform !== "win32") assert.equal(statSync(privFile).mode & 0o777, 0o600);
+    if (process.platform !== "win32") assert.equal(statSync(cfg.homeDir).mode & 0o777, 0o700);
 
     const pubFile = join(cfg.outputRoot, "manifest.json");
     writeFileAtomic(pubFile, "[]", 0o644, false);

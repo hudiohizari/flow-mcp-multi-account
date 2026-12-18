@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
 import { z } from "zod";
 import { getConfig, projectDir } from "../dist/config.js";
@@ -35,8 +35,8 @@ test("config resolves defaults and dynamic env overrides", () => {
     FLOW_MCP_PAUSE_MAX_S: "2",
     FLOW_MCP_GEMINI_TTS: "gemini-custom",
   });
-  assert.equal(custom.homeDir, "/tmp/custom-flow-home");
-  assert.equal(custom.outputRoot, "/tmp/custom-flow-out");
+  assert.equal(custom.homeDir, resolve("/tmp/custom-flow-home"));
+  assert.equal(custom.outputRoot, resolve("/tmp/custom-flow-out"));
   assert.equal(custom.port, 9999);
   assert.equal(custom.cdpPort, 9444);
   assert.equal(custom.chromeBin, "/usr/bin/chrome");
@@ -57,7 +57,7 @@ test("config resolves defaults and dynamic env overrides", () => {
   assert.equal(invalid.patienceMs, 45_000);
   assert.equal(invalid.pauseMinMs, 25_000);
   assert.equal(invalid.pauseMaxMs, 70_000);
-  assert.equal(projectDir("My Film!", "/tmp/out"), "/tmp/out/My_Film_");
+  assert.equal(projectDir("My Film!", "/tmp/out"), resolve("/tmp/out/My_Film_"));
   assert.ok(projectDir("Demo").endsWith("Demo"));
   assert.ok(getConfig().port > 0);
 });
